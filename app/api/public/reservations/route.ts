@@ -1,17 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+const emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const datePattern = /^\\d{4}-\\d{2}-\\d{2}$/;
+const timePattern = /^([01]\\d|2[0-3]):[0-5]\\d$/;
 
 type GuestProfile = { name: string; allergies: string[]; intolerances: string[]; dietary_restrictions: string[]; dislikes: string[]; wine_preference: string; notes: string; reviewed: true };
 
 function textValue(payload: Record<string, unknown>, field: string, maxLength: number) {
   const raw = payload[field];
   return typeof raw === "string" ? raw.trim().slice(0, maxLength) : "";
-}
-function listValue(payload: Record<string, unknown>, field: string) {
-  return textValue(payload, field, 1000).split(",").map((item) => item.trim().slice(0, 120)).filter(Boolean).slice(0, 20);
 }
 function stringList(value: unknown) {
   if (!Array.isArray(value) || value.length > 20) return null;
@@ -111,17 +108,14 @@ export async function POST(request: Request) {
   if (!emailPattern.test(guestEmail)) return errorResponse("Please enter a valid email address.", 400);
   if (!isRealDate(requestedDate) || !timePattern.test(requestedTime)) return errorResponse("Please select a valid reservation date and time.", 400);
   if (!Number.isInteger(partySize) || partySize < 1 || partySize > 20) return errorResponse("Party size must be between 1 and 20.", 400);
-  const isV2 = payload.guest_profiles !== undefined;
-  const profiles = isV2 ? normalizeProfiles(payload.guest_profiles, partySize) : null;
-  if (isV2 && !profiles) return errorResponse("Please review every guest profile and select a valid time before submitting.", 400);
+  const profiles = normalizeProfiles(payload.guest_profiles, partySize);
+  if (!profiles) return errorResponse("Please review every guest profile and select a valid time before submitting.", 400);
 
   const supabase = publicSupabase();
   if (!supabase) return errorResponse("Reservation requests are temporarily unavailable.", 503);
   try {
-    const rpc = isV2 ? "create_public_reservation_v3" : "create_public_reservation_v1";
-    const args = isV2
-      ? { p_restaurant_slug: restaurantSlug, p_guest_name: guestName, p_guest_email: guestEmail, p_guest_phone: textValue(payload, "phone", 50) || null, p_requested_date: requestedDate, p_requested_time: requestedTime, p_party_size: partySize, p_occasion: textValue(payload, "occasion", 200) || null, p_special_request: textValue(payload, "special_request", 2000) || null, p_experience_notes: textValue(payload, "experience_notes", 2000) || null, p_guest_profiles: profiles }
-      : { p_restaurant_slug: restaurantSlug, p_guest_name: guestName, p_guest_email: guestEmail, p_guest_phone: textValue(payload, "phone", 50) || null, p_requested_date: requestedDate, p_requested_time: requestedTime, p_party_size: partySize, p_occasion: textValue(payload, "occasion", 200) || null, p_special_request: textValue(payload, "special_request", 2000) || null, p_allergies: listValue(payload, "allergies"), p_intolerances: listValue(payload, "intolerances"), p_dietary_restrictions: listValue(payload, "dietary_restrictions"), p_dislikes: listValue(payload, "dislikes"), p_wine_preferences: textValue(payload, "wine_preferences", 2000) || null, p_experience_notes: textValue(payload, "experience_notes", 2000) || null };
+    const rpc = "create_public_reservation_v3";
+    const args = { p_restaurant_slug: restaurantSlug, p_guest_name: guestName, p_guest_email: guestEmail, p_guest_phone: textValue(payload, "phone", 50) || null, p_requested_date: requestedDate, p_requested_time: requestedTime, p_party_size: partySize, p_occasion: textValue(payload, "occasion", 200) || null, p_special_request: textValue(payload, "special_request", 2000) || null, p_experience_notes: textValue(payload, "experience_notes", 2000) || null, p_guest_profiles: profiles };
     const { error } = await supabase.rpc(rpc, args);
     if (error) {
       console.error("Public reservation RPC failed", { code: error.code, rpc });
